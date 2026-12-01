@@ -69,6 +69,8 @@ data class ConnectionPrefs(
     val wirelessOnExternalBluetooth: Boolean = false,
     /** Home's Bluetooth chooser: this screen's own Bluetooth instead of the stereo's module. */
     val useAndroidBluetooth: Boolean = false,
+    /** Home's Bluetooth chooser / Settings: the stereo's module, even where the probe judged it a false positive. */
+    val useStereoBluetooth: Boolean = false,
     /** Settings › Connection › Root mode (advanced). */
     val rootMode: Boolean = false,
     /** Settings › Connection › "Switch the car hotspot on" (advanced, #36). */
@@ -269,7 +271,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     val wirelessUnavailable: StateFlow<Boolean> = combine(_stereoBluetooth, _connection) { report, prefs ->
         // Setup's pairing step: the module setting only ever unblocks Android Auto.
         report != null && com.carlink.core.connection.DeviceEnvironment.wirelessBlocked(
-            com.carlink.core.connection.DeviceEnvironment.effective(prefs.useAndroidBluetooth, report.classification),
+            com.carlink.core.connection.DeviceEnvironment.effective(prefs.useAndroidBluetooth, prefs.useStereoBluetooth, report),
             prefs.wirelessOnExternalBluetooth, com.carlink.core.core.Engine.ANDROID_AUTO)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -290,6 +292,15 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
                 com.carlink.core.detect.ExternalBluetoothProbe.await(app)
             }
             phonesRepository.refresh() // a module stereo lists the phones CarLink knows
+        }
+        // A probe re-taken later (the module's daemon came up after boot) must reach Home too.
+        viewModelScope.launch {
+            com.carlink.core.detect.ExternalBluetoothProbe.reports.collect { report ->
+                if (report != null && report != _stereoBluetooth.value) {
+                    _stereoBluetooth.value = report
+                    phonesRepository.refresh()
+                }
+            }
         }
         phonesRepository.start()
         runCatching {
@@ -484,13 +495,30 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         val changed = change(_unified.value)
         val next = changed.copy(homeWifi = changed.homeWifi.matchedTo(_network.value?.joinedSsid))
         if (next == _unified.value) return
+        val before = _unified.value
         _unified.value = next
         unifiedStore.save(next)
+        // One switch for both engines (#115): DiPlay's battery setting follows it before the next CarPlay start.
+        if (_vehicle.value.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK && (before.shareBattery != next.shareBattery || before.chargingPlugs != next.chargingPlugs)) {
+            // Off the main thread: DiPlay's setters commit() to disk.
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.carlink.core.connection.CarPlaySettingsPolicy.applyBattery(app, next.shareBattery, next.chargingPlugs)
+            }
+        }
         // Read at each navigation prompt, so it applies to a running CarPlay session at once (#83).
         com.shilapi.xcertplay.media.HostAudio.duckMediaForPrompts = next.duckMusicForDirections
         // Engines read their settings at the start of each session (SessionManager writes them).
         refreshNetwork()
         session.onSettingsChanged()
+    }
+
+    /** Share battery's check: may show the car's ADB approval dialog, then reads the battery once. */
+    fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread({
+            val status = runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.check(app, mayAsk = true) }.getOrNull()
+            main.post { done(status) }
+        }, "carlink-battery-check").start()
     }
 
     /** Runtime permissions CarLink asks for in one go (Bluetooth, Wi-Fi, location, microphone, notifications). */
@@ -600,9 +628,18 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     /** Home's Bluetooth chooser: the stereo's module, or this screen's own Bluetooth. */
     fun setUseAndroidBluetooth(on: Boolean) {
         preferences.useAndroidBluetooth = on
+        preferences.useStereoBluetooth = !on
         _connection.value = readConnection()
         phonesRepository.refresh()
         com.carlink.core.diagnostics.EventLog.add("CarLink", "Bluetooth: ${if (on) "this screen's own" else "the stereo's module"}")
+    }
+    /** Settings' "Always use the stereo's Bluetooth": on pins the module; off goes back to CarLink's own judgement. */
+    fun setUseStereoBluetooth(on: Boolean) {
+        preferences.useStereoBluetooth = on
+        if (on) preferences.useAndroidBluetooth = false
+        _connection.value = readConnection()
+        phonesRepository.refresh()
+        com.carlink.core.diagnostics.EventLog.add("CarLink", "Always use the stereo's Bluetooth: ${if (on) "on" else "off"}")
     }
     /**
      * "Switch the car hotspot on" (#36): Android's tethering call needs "Modify system settings",
@@ -692,7 +729,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     private fun readConnection() = ConnectionPrefs(
         preferences.autoConnectUsb, preferences.autoConnectBluetooth, preferences.startOnBoot, autoConnectPaused = false,
         floatingSwitcher = uiPreferences.floatingSwitcher, wirelessOnExternalBluetooth = preferences.wirelessOnExternalBluetooth,
-        useAndroidBluetooth = preferences.useAndroidBluetooth, rootMode = preferences.rootMode, autoCarHotspot = preferences.autoCarHotspot,
+        useAndroidBluetooth = preferences.useAndroidBluetooth, useStereoBluetooth = preferences.useStereoBluetooth, rootMode = preferences.rootMode, autoCarHotspot = preferences.autoCarHotspot,
         androidAutoOnScreen = preferences.androidAutoOnScreen,
         androidAutoInstalled = runCatching { app.packageManager.getPackageInfo(ANDROID_AUTO_PACKAGE, 0) }.isSuccess,
         // The check Android Auto itself fails on: it starts this activity when a head unit connects.

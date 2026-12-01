@@ -68,12 +68,16 @@ data class SettingsUi(
 interface SettingsActions {
     /** Changes the unified settings; both engines receive them. */
     fun update(change: (UnifiedSettings) -> UnifiedSettings) {}
+    /** Share battery's check: ADB approval (the car may ask) and one battery reading; [done] on the main thread. */
+    fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) {}
     fun setAutoConnectBluetooth(on: Boolean) {}
     fun setAutoConnectUsb(on: Boolean) {}
     fun setStartOnBoot(on: Boolean) {}
     fun setFloatingSwitcher(on: Boolean) {}
     /** "Wireless through the stereo's Bluetooth module (experimental)" (CarLinkPreferences.wirelessOnExternalBluetooth). */
     fun setWirelessOnExternalBluetooth(on: Boolean) {}
+    /** "Always use the stereo's Bluetooth" (CarLinkPreferences.useStereoBluetooth; Home's chooser). */
+    fun setUseStereoBluetooth(on: Boolean) {}
     /** Root mode (CarLinkPreferences.rootMode). */
     fun setRootMode(on: Boolean) {}
     /** "Switch the car hotspot on" (CarLinkPreferences.autoCarHotspot). */
@@ -164,7 +168,7 @@ internal val SettingsCategory.selectedIcon: Int
 internal enum class EssentialSheet {
     CONNECTION_METHOD, CAR_HOTSPOT, SAME_WIFI, PICTURE, INTERFACE_SIZE, DAY_NIGHT, NIGHT_START, NIGHT_END,
     DRIVING_SIDE, SOUND, AUDIO_DELAY, APPEARANCE, LAYOUT, CARLINK_SIZE, RENDERING, CAR_BRAND, WHEEL_KEYS,
-    MEDIA_LEVEL, NAVIGATION_LEVEL, CALL_LEVEL, CALL_STREAM, MIC_GAIN,
+    MEDIA_LEVEL, NAVIGATION_LEVEL, CALL_LEVEL, CALL_STREAM, MIC_GAIN, EV_MODEL, CHARGING_PLUGS,
 }
 
 internal object SheetKey {

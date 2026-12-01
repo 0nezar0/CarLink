@@ -145,11 +145,13 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
     val actions = remember(vm) {
         object : SettingsActions {
             override fun update(change: (UnifiedSettings) -> UnifiedSettings) = vm.updateSettings(change)
+            override fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) = vm.checkCarBattery(done)
             override fun setAutoConnectBluetooth(on: Boolean) = vm.setAutoConnectBluetooth(on)
             override fun setAutoConnectUsb(on: Boolean) = vm.setAutoConnectUsb(on)
             override fun setStartOnBoot(on: Boolean) = vm.setStartOnBoot(on)
             override fun setFloatingSwitcher(on: Boolean) = vm.setFloatingSwitcher(on)
             override fun setWirelessOnExternalBluetooth(on: Boolean) = vm.setWirelessOnExternalBluetooth(on)
+            override fun setUseStereoBluetooth(on: Boolean) = vm.setUseStereoBluetooth(on)
             override fun setRootMode(on: Boolean) = vm.setRootMode(on)
             override fun setAutoCarHotspot(on: Boolean) = vm.setAutoCarHotspot(on)
             override fun setAndroidAutoOnScreen(on: Boolean) = vm.setAndroidAutoOnScreen(on)
@@ -197,7 +199,9 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
         overlayAllowed = overlayAllowed,
         carBrand = vehicle.brand,
         detectedBrand = vehicle.detected,
-        stereoBluetoothExternal = stereoBluetooth?.classification?.blocksWireless == true,
+        // The module's own markers: the rows stay offered where a phone bonded to Android made the
+        // probe call the module a likely false positive.
+        stereoBluetoothExternal = stereoBluetooth?.moduleOnly?.blocksWireless == true,
         stereoBluetoothFyt = stereoBluetooth?.classification == com.carlink.core.detect.StereoBluetooth.FYT_MODULE,
         liveEngine = link.engine?.takeIf { link.stage == com.carlink.core.core.LinkStage.CONNECTED }
             ?.let { com.carlink.app.ui.components.engineName(it) },

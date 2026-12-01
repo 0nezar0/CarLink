@@ -59,6 +59,8 @@ data class CarPlayEngineSettings(
     val vehicle: CarPlayVehicleSettings,
     /** Learned steering-wheel buttons, physical key code → standard key code ([WheelKeys.remap]), for the CarPlay screen. */
     val wheelKeyRemap: Map<Int, Int> = emptyMap(),
+    /** Learned navigation buttons (left to home), physical key codes: CarPlay's knob takes them even on a touchscreen. */
+    val wheelKnobKeys: Set<Int> = emptySet(),
     /** DiPlay answers and ends CarPlay calls with the call keys (`BydOutputSettings.carPlayCallControls`). */
     val callKeys: Boolean = false,
     /** Levels in dB for DiPlay's media, navigation (and Siri) and call streams, and the call microphone. */
@@ -66,7 +68,7 @@ data class CarPlayEngineSettings(
     val navigationLevelDb: Int = 0,
     val callLevelDb: Int = 0,
     val micGainDb: Int = 0,
-    /** Calls play as media (`HostAudio.callsAsMedia`, GitHub #32). */
+    /** Calls play as media (DiPlay's "Calls through the media output", `AirPlayPersistence.saveCallMediaOutput`, GitHub #32). */
     val callAudioAsMedia: Boolean = false,
     val resumeMusic: Boolean = false,
     /** Music lowered during navigation prompts (`HostAudio.duckMediaForPrompts`, GitHub #83). */
@@ -89,6 +91,9 @@ data class CarPlayVehicleSettings(
      * car-hotspot adb auto-start). False leaves the driver's own choices (BYD profile).
      */
     val forceBydExtrasOff: Boolean,
+    /** BYD: CarPlay gets the car's battery (DiPlay's `battery_to_iphone`), from Share battery (#115). */
+    val shareBattery: Boolean = false,
+    val chargingPlugs: com.carlink.core.ev.EvPlugs = com.carlink.core.ev.EvPlugs.CCS2_TYPE2,
     /** The car brand the iPhone shows (DiPlay's `oem_label`, which defaults to "BYD"). */
     val oemLabel: String,
     /** Saved labels that are a default, not a driver's choice, and may be replaced by [oemLabel]. */
@@ -234,10 +239,13 @@ object CarPlaySettingsPolicy {
                 // F5: DiPlay and UnifiedSettings both default the BYD output on; only BYD keeps it.
                 navigationOutput = byd && settings.bydDirections,
                 forceBydExtrasOff = !byd,
+                shareBattery = byd && settings.shareBattery,
+                chargingPlugs = settings.chargingPlugs,
                 oemLabel = if (byd) DIPLAY_DEFAULT_OEM_LABEL else brandName,
                 replaceableOemLabels = setOf(DIPLAY_DEFAULT_OEM_LABEL, brandName, ""),
             ),
             wheelKeyRemap = WheelKeys.remap(settings.wheelKeys),
+            wheelKnobKeys = WheelKeys.carPlayKnobKeys(settings.wheelKeys),
             // Only CarLink sets it (no CarLink screen shows DiPlay's switch): on exactly when a call key is learned.
             callKeys = WheelKeys.needsCarPlayCallKeys(settings.wheelKeys),
             mediaLevelDb = settings.mediaLevelDb,
@@ -250,6 +258,17 @@ object CarPlaySettingsPolicy {
             sameWifiWired = settings.sameWifiWired,
             legacyStreamTypes = audioStreams,
         )
+    }
+
+    /**
+     * Share battery for CarPlay: one CarLink switch serves both engines, so it overwrites a choice
+     * made in DiPlay before. Also called when the driver changes the switch, so it holds before the
+     * next CarPlay start.
+     */
+    fun applyBattery(context: Context, share: Boolean, plugs: com.carlink.core.ev.EvPlugs) {
+        if (BydOutputSettings.batteryToIphone(context) != share) BydOutputSettings.setBatteryToIphone(context, share)
+        val connectors = com.shilapi.xcertplay.transport.EvChargingConnectors.valueOf(plugs.name)
+        if (BydOutputSettings.chargingConnectors(context) != connectors) BydOutputSettings.setChargingConnectors(context, connectors)
     }
 
     /**
@@ -270,6 +289,7 @@ object CarPlaySettingsPolicy {
         }
         AirPlayPersistence.saveRightHandDrive(context, values.rightHandDrive)
         AirPlayPersistence.saveCarBluetoothAudio(context, values.carBluetoothAudio)
+        AirPlayPersistence.saveCallMediaOutput(context, values.callAudioAsMedia)
         AirPlayPersistence.saveMediaBufferMillis(context, wireless = true, millis = values.wirelessMediaBufferMillis)
         AirPlayPersistence.saveMediaBufferMillis(context, wireless = false, millis = values.wiredMediaBufferMillis)
         AirPlayPersistence.saveLocationReportingEnabled(context, values.locationReporting)
@@ -296,10 +316,10 @@ object CarPlaySettingsPolicy {
 
         CarPlayHostIntegration.liveSizeWidthsMm = liveWidthsMm(AirPlayPersistence.loadWidthPhysicalMm(context))
         CarPlayHostIntegration.keyRemap = values.wheelKeyRemap
+        CarPlayHostIntegration.knobKeys = values.wheelKnobKeys
         // Read by each new audio stream and microphone; null hooks leave DiPlay's audio untouched.
         HostAudio.playbackPcm = AudioLevels.carPlayPlayback(values.mediaLevelDb, values.navigationLevelDb, values.callLevelDb)
         HostAudio.microphonePcm = AudioLevels.pcmGain(values.micGainDb)
-        HostAudio.callsAsMedia = values.callAudioAsMedia
         HostAudio.duckMediaForPrompts = values.duckMusicForDirections
         HostAudio.legacyStreamTypes = values.legacyStreamTypes
         resumeMusic = values.resumeMusic
@@ -310,6 +330,7 @@ object CarPlaySettingsPolicy {
         val vehicle = values.vehicle
         CarPlayHostIntegration.vehicleIntegrations = vehicle.integrations
         BydOutputSettings.setEnabled(context, vehicle.navigationOutput)
+        if (!vehicle.forceBydExtrasOff) applyBattery(context, vehicle.shareBattery, vehicle.chargingPlugs)
         if (vehicle.forceBydExtrasOff) {
             // Written only when on: several of DiPlay's setters commit synchronously.
             fun off(isOn: (Context) -> Boolean, set: (Context, Boolean) -> Unit) { if (isOn(context)) set(context, false) }
