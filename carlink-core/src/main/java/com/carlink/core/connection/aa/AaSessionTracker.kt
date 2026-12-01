@@ -190,11 +190,16 @@ internal class AaSessionTracker(
             EngineEvent.BOOT_LOOP_PAUSE.name -> fail(FailureReason.ENGINE, "wireless is paused by the engine's boot-loop guard")
             EngineEvent.USB_PERMISSION_DENIED.name -> fail(FailureReason.USB, "USB access was not allowed")
             EngineEvent.FIRST_VIDEO_FRAME.name -> if (sessionLive) connect(now) else emptyList()
+            // The phone answered on TCP 5277; stop Bluetooth wakes and track the server route.
+            EngineEvent.HEAD_UNIT_SERVER_FOUND.name -> {
+                accepted = true
+                nextRepokeAt = null
+                listOf(AdapterEvent.ViaHeadUnitServer) + if (sessionLive) emptyList() else progress(2, ProgressStage.HANDSHAKE)
+            }
             EngineEvent.HEAD_UNIT_SERVER_CLOSED.name -> fail(FailureReason.HEAD_UNIT_SERVER_OFF,
                 "Android Auto's head unit server is not running (127.0.0.1:5277)")
-            // Only Self Mode and the Head unit server path dial 5277. A server that took the connection
-            // and stayed silent will not answer again until it is restarted, so stop and say how.
-            EngineEvent.HEAD_UNIT_SERVER_STUCK.name -> if (sessionLive) emptyList() else fail(FailureReason.HEAD_UNIT_SERVER_STUCK,
+            // The server may not accept another connection until it is restarted, so stop and explain.
+            EngineEvent.HEAD_UNIT_SERVER_STUCK.name -> if (connected) emptyList() else fail(FailureReason.HEAD_UNIT_SERVER_STUCK,
                 "Android Auto's head unit server took the connection and never answered (${d["endpoint"] ?: "5277"})")
             EngineEvent.ORIENTATION_CHANGED.name -> if (sessionLive) listOf(AdapterEvent.Restart(
                 if (d["cause"] == "window-shape") "the projection window changed shape"
@@ -385,7 +390,7 @@ internal class AaSessionTracker(
             EngineEvent.EXTERNAL_BLUETOOTH.name, EngineEvent.EXTERNAL_MODULE_UNAVAILABLE.name, EngineEvent.BT_CHANNEL_ACCEPTED.name,
             EngineEvent.CREDENTIALS_SENT.name, EngineEvent.POKE_ANSWERED_NO_ACCEPT.name, EngineEvent.QUICK_RECONNECT.name,
             EngineEvent.HANDSHAKE_BACKOFF.name, EngineEvent.PHONE_WIFI_STATUS.name,
-            EngineEvent.SETTLE_TIMEOUT.name, EngineEvent.LINK_READ_TIMEOUT.name,
+            EngineEvent.SETTLE_TIMEOUT.name, EngineEvent.LINK_READ_TIMEOUT.name, EngineEvent.HEAD_UNIT_SERVER_FOUND.name,
             EngineEvent.BOOT_LOOP_PAUSE.name,
         )
     }

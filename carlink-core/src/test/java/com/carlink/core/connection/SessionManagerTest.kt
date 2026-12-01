@@ -1189,6 +1189,18 @@ class SessionManagerTest {
         assertTrue(m.state.value is SessionState.Active)
     }
 
+    @Test fun aRideAlongHeadUnitServerIsNeverTornDownForASlowPhase() {
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        val before = starts.size
+        androidAuto.emit(AdapterEvent.ViaHeadUnitServer); idle()
+        androidAuto.emit(AdapterEvent.Progress(4, 4, ProgressStage.STARTING_PROJECTION)); idle()
+        advance(60_000)
+        assertEquals("no nudge, retry or next path", emptyList<RecoveryAction>(), androidAuto.recovered)
+        assertEquals("the server's accepted socket stays in place", before, starts.size)
+        assertTrue(m.state.value is SessionState.Active)
+    }
+
     @Test fun aStuckHeadUnitServerFailsWithItsOwnProblem() {
         val m = manager()
         m.startSelf(); idle()

@@ -158,6 +158,8 @@ object HostIntegration {
         SESSION_ENDED,
         /** CarLink: Self Mode found no head unit server on 127.0.0.1:5277 (Android Auto's developer setting is off). */
         HEAD_UNIT_SERVER_CLOSED,
+        /** CarLink: discovery found the phone's Android Auto head unit server and is handing its socket to the connection. */
+        HEAD_UNIT_SERVER_FOUND,
         /**
          * CarLink: Android Auto's head unit server (5277) took the connection and then sent nothing:
          * it is still bound to an earlier one and needs a stop and start in Android Auto's developer

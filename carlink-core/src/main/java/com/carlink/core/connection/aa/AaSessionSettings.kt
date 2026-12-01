@@ -9,6 +9,7 @@ import com.carlink.core.connection.PicturePolicy
 import com.carlink.core.core.Transport
 import com.carlink.core.engine.AndroidAutoSettings
 import com.carlink.core.settings.AudioLevels
+import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
@@ -196,6 +197,10 @@ object AaSessionSettings {
                     }
                 }
             }
+            // On wireless paths where the phone and car can share a network, try the phone's
+            // Android Auto head unit server alongside the normal Native AA handshake.
+            // Write this every session so USB or a later route never inherits an old probe.
+            put(HEADUNIT_SERVER_PROBE_KEY, probesHeadUnitServer(settings.connectionMethod, transport, path))
         }
         return AaSessionValues(values, problem)
     }
@@ -321,6 +326,18 @@ object AaSessionSettings {
 
     /** DiAuto preference with [sizePercent], read by the Automatic density hook in ":aa". */
     const val SIZE_PERCENT_KEY = "carlink-interface-percent"
+
+    /** DiAuto's one-shot TCP 5277 probe, enabled for compatible Android Auto wireless routes. */
+    const val HEADUNIT_SERVER_PROBE_KEY = "carlink-headunit-server-probe"
+
+    /**
+     * The phone server is Android Auto only. Probe the wireless network modes that can reach it;
+     * USB and the explicit server mode do not need a ride-along probe.
+     */
+    fun probesHeadUnitServer(method: ConnectionMethod, transport: Transport, path: WirelessPath?): Boolean =
+        transport == Transport.WIRELESS &&
+            method in setOf(ConnectionMethod.AUTOMATIC, ConnectionMethod.CAR_HOTSPOT, ConnectionMethod.SAME_WIFI, ConnectionMethod.WIFI_DIRECT) &&
+            path in setOf(WirelessPath.CAR_HOTSPOT, WirelessPath.SAME_WIFI, WirelessPath.WIFI_DIRECT)
 
     private const val MIN_WIDTH_DP = 748
     private const val MIN_HEIGHT_DP = 450

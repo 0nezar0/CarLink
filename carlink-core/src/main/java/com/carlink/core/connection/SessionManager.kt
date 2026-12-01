@@ -311,6 +311,8 @@ class SessionManager(
         var totalFired = false
         var phoneSilent = false
         var connectedOnce = false
+        /** The engine is connecting through the phone's head unit server (explicit path or the ride-along probe). */
+        var viaHeadUnitServer = plan.path == WirelessPath.HEADUNIT_SERVER
     }
 
     /**
@@ -841,12 +843,16 @@ class SessionManager(
                 }
                 _state.value = current.copy(phase = SessionState.Phase.Connected, notice = null)
             }
+            AdapterEvent.ViaHeadUnitServer -> {
+                if (!a.viaHeadUnitServer) note("${plan.engine}: found the phone's head unit server on ${plan.path ?: "USB"}; connecting through it")
+                a.viaHeadUnitServer = true
+            }
             is AdapterEvent.Stalled -> {
                 val now = clock()
                 note("${plan.engine} stuck at ${a.stage} after ${now - a.stageSince} ms: ${event.detail}")
                 noPicture(a)
                 // A restart would drop the head unit server's only connection (it stays deaf after).
-                if (plan.path == WirelessPath.HEADUNIT_SERVER) return
+                if (a.viaHeadUnitServer) return
                 if (quickRetries < MAX_QUICK_RETRIES) {
                     quickRetries++
                     profiles.recordFailure(request, plan.path, event.reason.name, a.stage, event.detail)
@@ -1007,7 +1013,7 @@ class SessionManager(
         // SelfLaunchTimeoutPolicy: a link dropped before the version exchange leaves Android Auto's
         // head unit server deaf until restarted by hand). The whole-attempt backstop still gives up.
         // The Head unit server path (#70) dials the same server, with the same weakness.
-        if ((request.selfMode || plan.path == WirelessPath.HEADUNIT_SERVER) && stage != null)
+        if ((request.selfMode || a.viaHeadUnitServer) && stage != null)
             return note("stall: ${where(plan.path, request.selfMode)}, ${StallPlaybook.phaseName(stage).lowercase()} has taken $waited ms; still waiting")
         val key = a.index to stage
         val (action, used) = StallPlaybook.next(StallPlaybook.actions(plan.engine, plan.transport, stage),

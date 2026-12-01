@@ -1,6 +1,7 @@
 package com.carlink.core.connection.aa
 
 import com.carlink.core.core.Transport
+import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.UnifiedSettings
@@ -219,6 +220,33 @@ class AaSessionSettingsTest {
         assertEquals("", v["hotspot-ssid"])
         // USB sessions keep native Android Auto.
         assertEquals(3, values(transport = Transport.USB, path = null).values["wifi-connection-mode"])
+    }
+
+    @Test fun wirelessConnectionModesProbeThePhoneServerWhereReachable() {
+        val key = AaSessionSettings.HEADUNIT_SERVER_PROBE_KEY
+        val cases = listOf(
+            ConnectionMethod.AUTOMATIC to WirelessPath.WIFI_DIRECT,
+            ConnectionMethod.AUTOMATIC to WirelessPath.CAR_HOTSPOT,
+            ConnectionMethod.AUTOMATIC to WirelessPath.SAME_WIFI,
+            ConnectionMethod.SAME_WIFI to WirelessPath.SAME_WIFI,
+            ConnectionMethod.CAR_HOTSPOT to WirelessPath.CAR_HOTSPOT,
+            ConnectionMethod.WIFI_DIRECT to WirelessPath.WIFI_DIRECT,
+        )
+        for ((method, path) in cases) {
+            val settings = base.copy(connectionMethod = method,
+                homeWifi = if (method == ConnectionMethod.SAME_WIFI) WifiDetails("Home", "secret123") else base.homeWifi)
+            assertEquals("$method/$path", true, values(settings = settings, path = path, wifi = joined).values[key])
+        }
+    }
+
+    @Test fun serverProbeStaysOffForUsbAndDedicatedServerMethod() {
+        val key = AaSessionSettings.HEADUNIT_SERVER_PROBE_KEY
+        assertEquals(false, values(transport = Transport.USB, path = null).values[key])
+        val dedicated = values(settings = base.copy(connectionMethod = ConnectionMethod.HEADUNIT_SERVER),
+            path = WirelessPath.HEADUNIT_SERVER).values
+        assertEquals(false, dedicated[key])
+        assertEquals(false, values(settings = base.copy(connectionMethod = ConnectionMethod.SAME_WIFI),
+            path = WirelessPath.HEADUNIT_SERVER).values[key])
     }
 
     /** Upright on the 2560x1600 tablet (320 dpi), Android Auto stops near Medium; sideways every size grows (2026-11-18). */
