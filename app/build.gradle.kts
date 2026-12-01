@@ -67,6 +67,11 @@ android {
         versionName = "1.0.19"
         versionCode = carLinkVersionCode(versionName!!)
         buildConfigField("String", "DIPLAY_VERSION_NAME", "\"$diPlayVersionName\"")
+        buildConfigField(
+            "String",
+            "RELEASE_REPO",
+            "\"${providers.gradleProperty("carlink.releaseRepo").getOrElse("F-e-n-y-x/CarLink")}\"",
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The Android Auto engine library ships two distribution flavors; CarLink uses github.
