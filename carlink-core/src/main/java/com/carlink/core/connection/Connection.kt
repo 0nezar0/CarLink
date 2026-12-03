@@ -329,7 +329,23 @@ object Connection {
                     stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
                     perf = perf)
                 values.problem?.let { Log.w(TAG, "Android Auto settings: $it") }
-                AaSessionSettings.apply(app, values)
+                // Reproduce the working media-focus configuration only on the detected factory
+                // Coagent radio. Keep the selected audio route and the user's explicit focus mode.
+                val canDefaultMediaFocus = plan.transport == com.carlink.core.core.Transport.WIRELESS &&
+                    moduleRoute == null && com.carlink.core.settings.CoagentUnit.present(app)
+                val focusKey = AaSessionSettings.PLAYBACK_FOCUS_KEY
+                val newFocus = if (canDefaultMediaFocus) {
+                    runCatching { com.carlink.core.engine.AndroidAutoSettings.read(app, listOf(focusKey)) }
+                        .getOrNull()?.let { saved ->
+                            AaSessionSettings.coagentMediaFocusDefault(saved.containsKey(focusKey))
+                        }
+                } else null
+                if (newFocus != null) {
+                    com.carlink.core.diagnostics.EventLog.add("CarLink",
+                        "Android Auto: leaving factory Coagent audio focus unchanged (wireless default)")
+                }
+                AaSessionSettings.apply(app, if (newFocus == null) values
+                    else values.copy(values = values.values + (focusKey to newFocus)))
             }
         }
     }
