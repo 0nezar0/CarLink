@@ -25,6 +25,11 @@ class AaSessionSettingsTest {
                        wifi: WifiEnvironment? = null, bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK) =
         AaSessionSettings.values(settings, transport, path, profile, "My Car", 320, wifi, bydHeadUnit = bydHeadUnit)
 
+    @Test fun coagentMediaFocusDefaultDoesNotOverwriteAChoice() {
+        assertEquals(2, AaSessionSettings.coagentMediaFocusDefault(hasSavedChoice = false))
+        assertNull(AaSessionSettings.coagentMediaFocusDefault(hasSavedChoice = true))
+    }
+
     @Test fun everySessionWritesTheHostOwnedKeys() {
         for (path in listOf(WirelessPath.WIFI_DIRECT, WirelessPath.CAR_HOTSPOT)) {
             val v = values(path = path).values
