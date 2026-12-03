@@ -37,6 +37,12 @@ data class AaSessionValues(val values: Map<String, Any>, val problem: String? = 
  */
 object AaSessionSettings {
     private const val BACK = android.view.KeyEvent.KEYCODE_BACK
+    internal const val PLAYBACK_FOCUS_KEY = "playback-focus-mode"
+    private const val PLAYBACK_FOCUS_NEVER = 2
+
+    /** Trial default for wireless factory Coagent audio only; never overwrite an explicit choice. */
+    internal fun coagentMediaFocusDefault(hasSavedChoice: Boolean): Int? =
+        if (hasSavedChoice) null else PLAYBACK_FOCUS_NEVER
 
     /**
      * @param panelDensityDpi the head unit's own density, which scales Android Auto's interface.
