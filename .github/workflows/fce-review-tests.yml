@@ -1,0 +1,52 @@
+# Temporary: unit tests for this test branch only. Never part of the pull request.
+name: FCE review tests
+on:
+  push:
+    branches: [test/fce-wheel-keys-review]
+permissions:
+  contents: read
+concurrency:
+  group: fce-review-tests
+  cancel-in-progress: true
+jobs:
+  test:
+    name: ${{ matrix.side }} ${{ matrix.task }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [after]
+        task: [':carlink-core:testDebugUnitTest', ':app:testDebugUnitTest', ':androidauto:testGithubDebugUnitTest', ':carplay-shared:testDebugUnitTest', ':carplay-common:testDebugUnitTest']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.side == 'before' && '426cb35caa4a380673bb74e74477e8268db59824' || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Unit tests
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          set -o pipefail
+          python3 scripts/resource_collisions.py --check
+          ./gradlew --no-daemon --continue --console=plain "$TASK" 2>&1 | tee gradle.log
+      - name: Summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          t = f = s = 0
+          for p in glob.glob('**/build/test-results/**/*.xml', recursive=True):
+              for c in E.parse(p).getroot().iter('testcase'):
+                  t += 1
+                  if c.find('skipped') is not None: s += 1
+                  if c.find('failure') is not None or c.find('error') is not None:
+                      f += 1; print(f"::error::FAILED {c.get('classname')}.{c.get('name')}")
+          print(f"::notice::tests={t} failed={f} skipped={s}")
+          PY
+          grep -E '^e: ' gradle.log | head -20 | sed 's/^/::error::/' || true
